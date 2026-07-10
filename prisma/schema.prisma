@@ -1,0 +1,513 @@
+// This is your Prisma schema file for the Backend Intelligence Engine
+// It extends the existing Supabase schema with additional tables for the intelligence pipeline
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// CORE USER & PROFILE
+// ============================================================================
+
+model UserProfile {
+  id                String   @id @default(cuid())
+  userId            String   @unique // Maps to Supabase auth.users.id
+  name              String
+  country           String   @default("Unknown")
+  budgetRange       String   @default("$10,000 - $50,000")
+  investmentGoals   String[]
+  timeHorizon       String   @default("5 - 10 years")
+  riskTolerance     RiskLevel @default(MEDIUM)
+  preferredAssets   String[]
+  watchlistTickers  String[]
+  portfolioSummary  String?
+  cashAllocation    Float    @default(0.0) // Percentage of portfolio in cash
+  currency          String   @default("USD")
+  preferredMarkets  String[]
+  preferredLens     String   @default("balanced")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  portfolioHoldings PortfolioHolding[]
+  watchlists        Watchlist[]
+  morningBriefs     MorningBrief[]
+  recommendations    Recommendation[]
+  analysisResults   AnalysisResult[]
+
+  @@index([userId])
+  @@map("user_profiles")
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+// ============================================================================
+// PORTFOLIO HOLDINGS
+// ============================================================================
+
+model PortfolioHolding {
+  id              String   @id @default(cuid())
+  userId          String
+  userProfile     UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ticker          String
+  shares          Float
+  averageCost     Float
+  currentPrice    Float
+  marketValue     Float
+  sector          String
+  region          String
+  currency        String   @default("USD")
+  purchaseDate    DateTime?
+  lastUpdated     DateTime @updatedAt
+
+  @@unique([userId, ticker])
+  @@index([userId])
+  @@index([ticker])
+  @@map("portfolio_holdings")
+}
+
+// ============================================================================
+// ASSETS (Market Data)
+// ============================================================================
+
+model Asset {
+  id              String   @id @default(cuid())
+  ticker          String   @unique
+  name            String
+  sector          String   @default("General")
+  region          String   @default("US")
+  currency        String   @default("USD")
+  price           Float    @default(0)
+  change          Float    @default(0)
+  volume          BigInt?
+  marketCap       BigInt?
+  peRatio         Float?
+  dividendYield   Float?
+  beta            Float?
+  fiftyTwoWeekHigh Float?
+  fiftyTwoWeekLow  Float?
+  rawSignals      String?
+  lastUpdated     DateTime @updatedAt
+
+  fundamentals    CompanyFundamental?
+  earningsEvents  EarningsEvent[]
+  marketEvents    MarketEvent[]
+
+  @@index([ticker])
+  @@index([sector])
+  @@map("assets")
+}
+
+// ============================================================================
+// COMPANY FUNDAMENTALS
+// ============================================================================
+
+model CompanyFundamental {
+  id                String   @id @default(cuid())
+  ticker            String   @unique
+  asset             Asset    @relation(fields: [ticker], references: [ticker], onDelete: Cascade)
+  
+  revenue            Float?
+  revenueGrowth      Float?
+  netIncome         Float?
+  profitMargin      Float?
+  debtToEquity      Float?
+  returnOnEquity    Float?
+  returnOnAssets    Float?
+  currentRatio      Float?
+  freeCashFlow      Float?
+  
+  lastReportedDate  DateTime?
+  lastUpdated       DateTime @updatedAt
+
+  @@map("company_fundamentals")
+}
+
+// ============================================================================
+// MARKET EVENTS
+// ============================================================================
+
+model MarketEvent {
+  id              String   @id @default(cuid())
+  ticker          String
+  asset           Asset    @relation(fields: [ticker], references: [ticker], onDelete: Cascade)
+  eventType       EventType
+  title           String
+  description     String
+  impact          EventImpact
+  eventDate       DateTime
+  source          String
+  url             String?
+  createdAt       DateTime @default(now())
+
+  @@index([ticker])
+  @@index([eventDate])
+  @@index([eventType])
+  @@map("market_events")
+}
+
+enum EventType {
+  EARNINGS
+  GUIDANCE
+  PRODUCT_LAUNCH
+  REGULATORY
+  MANAGEMENT_CHANGE
+  MERGER_ACQUISITION
+  SEC_FILING
+  ANALYST_RATING
+  OTHER
+}
+
+enum EventImpact {
+  HIGH_POSITIVE
+  POSITIVE
+  NEUTRAL
+  NEGATIVE
+  HIGH_NEGATIVE
+}
+
+// ============================================================================
+// EARNINGS EVENTS
+// ============================================================================
+
+model EarningsEvent {
+  id              String   @id @default(cuid())
+  ticker          String
+  asset           Asset    @relation(fields: [ticker], references: [ticker], onDelete: Cascade)
+  
+  fiscalQuarter   String
+  fiscalYear      Int
+  reportDate      DateTime
+  earningsPerShare Float
+  revenue         Float
+  estimatedEPS    Float?
+  estimatedRevenue Float?
+  
+  surprise        Float? // EPS surprise percentage
+  revenueSurprise Float? // Revenue surprise percentage
+  
+  guidance        String?
+  conferenceCallUrl String?
+  
+  createdAt       DateTime @default(now())
+
+  @@index([ticker])
+  @@index([reportDate])
+  @@map("earnings_events")
+}
+
+// ============================================================================
+// ECONOMIC EVENTS
+// ============================================================================
+
+model EconomicEvent {
+  id              String   @id @default(cuid())
+  eventType       EconomicEventType
+  title           String
+  description     String
+  country         String   @default("US")
+  eventDate       DateTime
+  actualValue     Float?
+  forecastValue   Float?
+  previousValue   Float?
+  impact          EventImpact
+  source          String
+  url             String?
+  createdAt       DateTime @default(now())
+
+  @@index([eventDate])
+  @@index([eventType])
+  @@index([country])
+  @@map("economic_events")
+}
+
+enum EconomicEventType {
+  INTEREST_RATE
+  INFLATION_CPI
+  GDP
+  UNEMPLOYMENT
+  RETAIL_SALES
+  MANUFACTURING_PM
+  CONSUMER_CONFIDENCE
+  TRADE_BALANCE
+  OTHER
+}
+
+// ============================================================================
+// NEWS ARTICLES
+// ============================================================================
+
+model NewsArticle {
+  id              String   @id @default(cuid())
+  title           String
+  summary         String
+  url             String   @unique
+  source          String
+  publishedAt     DateTime
+  author          String?
+  
+  sentiment       Sentiment @default(NEUTRAL)
+  relevanceScore  Float    @default(0.0)
+  
+  relatedTickers  String[]
+  categories      String[]
+  
+  createdAt       DateTime @default(now())
+
+  @@index([publishedAt])
+  @@index([source])
+  @@index([sentiment])
+  @@map("news_articles")
+}
+
+enum Sentiment {
+  BULLISH
+  BEARISH
+  NEUTRAL
+}
+
+// ============================================================================
+// ANALYSIS RESULTS
+// ============================================================================
+
+model AnalysisResult {
+  id              String   @id @default(cuid())
+  userId          String
+  userProfile     UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  analysisType    AnalysisType
+  score           Int
+  riskLevel       RiskLevel
+  summary         String
+  details         Json // Flexible JSON for detailed analysis data
+  
+  analyzedAt      DateTime @default(now())
+  briefId         String? // Link to morning brief if applicable
+
+  @@index([userId])
+  @@index([analysisType])
+  @@index([analyzedAt])
+  @@map("analysis_results")
+}
+
+enum AnalysisType {
+  PORTFOLIO
+  RISK
+  DIVERSIFICATION
+  MARKET_EVENT
+  MACRO
+  WATCHLIST
+}
+
+// ============================================================================
+// RECOMMENDATIONS
+// ============================================================================
+
+model Recommendation {
+  id              String   @id @default(cuid())
+  briefId         String
+  userId          String
+  userProfile     UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  assetId         String
+  assetName       String
+  actionType      ActionType
+  confidence      Int
+  supportingEvidence String[]
+  keyRisks        String[]
+  alternativeView String?
+  targetPrice     Float?
+  timeHorizon     String?
+  
+  rationale       String
+  executed       Boolean  @default(false)
+  executionDate   DateTime?
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([briefId])
+  @@index([userId])
+  @@index([assetId])
+  @@index([actionType])
+  @@map("recommendations")
+}
+
+enum ActionType {
+  BUY
+  SELL
+  HOLD
+  WAIT
+  REBALANCE
+  AVOID
+  WATCH
+}
+
+// ============================================================================
+// MORNING BRIEFS
+// ============================================================================
+
+model MorningBrief {
+  id                  String   @id @default(cuid())
+  date                DateTime @unique
+  userId              String
+  userProfile         UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  recommendation      String
+  confidence          Int
+  marketSummary       String
+  portfolioSummary    String
+  topOpportunity      String?
+  biggestRisk         String?
+  
+  researchCompleted   Json // Structured data about research completed
+  investmentCommittee Json // Structured data from investment committee analysis
+  actionChecklist     String[]
+  questionsAnswered   Json // Structured Q&A data
+  weekAhead           Json // Structured week-ahead events
+  thoughtProcess      Json // Structured AI reasoning process
+  
+  riskFlags           String[]
+  sourceCitations     String[]
+  
+  generatedAt         DateTime @default(now())
+  pipelineVersion     String   @default("1.0.0")
+  
+  analysisResults     AnalysisResult[]
+
+  @@index([date])
+  @@index([userId])
+  @@map("morning_briefs")
+}
+
+// ============================================================================
+// AI REASONING (for Phase 2)
+// ============================================================================
+
+model AIReasoning {
+  id              String   @id @default(cuid())
+  briefId         String   @unique
+  prompt          String
+  response        String
+  model           String
+  tokensUsed      Int?
+  latencyMs       Int?
+  
+  reasoningSteps  Json // Structured reasoning chain
+  confidence      Float?
+  
+  createdAt       DateTime @default(now())
+
+  @@index([briefId])
+  @@map("ai_reasoning")
+}
+
+// ============================================================================
+// RECOMMENDATION HISTORY
+// ============================================================================
+
+model RecommendationHistory {
+  id              String   @id @default(cuid())
+  userId          String
+  assetId         String
+  actionType      ActionType
+  confidence      Int
+  rationale       String
+  
+  executedAt      DateTime @default(now())
+  outcome         String? // WIN, LOSS, NEUTRAL, PENDING
+  returnPct       Float?
+  
+  createdAt       DateTime @default(now())
+
+  @@index([userId])
+  @@index([assetId])
+  @@index([executedAt])
+  @@map("recommendation_history")
+}
+
+// ============================================================================
+// WATCHLIST
+// ============================================================================
+
+model Watchlist {
+  id              String   @id @default(cuid())
+  userId          String
+  userProfile     UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ticker          String
+  addedAt         DateTime @default(now())
+  notes           String?
+
+  @@unique([userId, ticker])
+  @@index([userId])
+  @@index([ticker])
+  @@map("watchlists")
+}
+
+// ============================================================================
+// PIPELINE EXECUTION LOGS
+// ============================================================================
+
+model PipelineExecution {
+  id              String   @id @default(cuid())
+  pipelineName    String
+  status          PipelineStatus
+  startTime       DateTime @default(now())
+  endTime         DateTime?
+  durationMs      Int?
+  
+  input           Json
+  output          Json?
+  error           String?
+  
+  retryCount      Int      @default(0)
+  version         String   @default("1.0.0")
+
+  @@index([pipelineName])
+  @@index([status])
+  @@index([startTime])
+  @@map("pipeline_executions")
+}
+
+enum PipelineStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+  RETRYING
+}
+
+// ============================================================================
+// DATA PROVIDER CONFIG
+// ============================================================================
+
+model DataProvider {
+  id              String   @id @default(cuid())
+  name            String   @unique
+  type            ProviderType
+  apiKey          String?
+  apiUrl          String?
+  enabled         Boolean  @default(true)
+  rateLimit       Int?
+  lastUsed        DateTime?
+  
+  config          Json // Provider-specific configuration
+
+  @@index([enabled])
+  @@map("data_providers")
+}
+
+enum ProviderType {
+  MARKET_DATA
+  NEWS
+  ECONOMIC_DATA
+  FUNDAMENTALS
+  AI_MODEL
+}
