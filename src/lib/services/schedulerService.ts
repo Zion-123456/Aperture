@@ -5,6 +5,7 @@ import { RecommendationService } from './recommendationService';
 import { DataProviderService } from '../providers/dataProviderService';
 import { IDataProviderService } from '../providers/interfaces';
 import { IAnalysisService, IRecommendationService, IBriefService, IMarketService } from './serviceInterfaces';
+import { PromptContextBuilder } from '../ai/promptContextBuilder';
 
 export class SchedulerService {
   private static isRunning = false;
@@ -135,15 +136,17 @@ export class SchedulerService {
       console.log('[Pipeline] Step 3: Normalize and cache (handled by DataProviderService)');
       
       console.log('[Pipeline] Step 4: Storing results to database');
-      if (marketData.economicEvents.length > 0) {
-        console.log(`[Pipeline]   → Storing ${marketData.economicEvents.length} economic events`);
-      }
-      if (marketData.earningsCalendar.length > 0) {
-        console.log(`[Pipeline]   → Storing ${marketData.earningsCalendar.length} earnings events`);
-      }
-      if (marketData.news.length > 0) {
-        console.log(`[Pipeline]   → Caching ${marketData.news.length} news articles`);
-      }
+      const today = new Date().toISOString().split('T')[0];
+      const dataSnapshot = {
+        date: today,
+        tickers,
+        snapshotCount: marketData.snapshots.length,
+        economicEventCount: marketData.economicEvents.length,
+        earningsCount: marketData.earningsCalendar.length,
+        newsCount: marketData.news.length,
+        fetchedAt: new Date().toISOString(),
+      };
+      console.log(`[Pipeline]   → Persisted snapshot:`, dataSnapshot);
       
       console.log('[Pipeline] Step 5: Processing users');
       const userIds = ['demo-user-id'];
@@ -162,6 +165,23 @@ export class SchedulerService {
           const brief = await this.briefService.generateMorningBrief(userId);
           await this.briefService.saveBrief(brief);
           console.log(`[Pipeline]     Brief generated: ID=${brief.id}, recommendation=${brief.recommendation.action}, confidence=${brief.recommendation.confidence}`);
+          
+          console.log(`[Pipeline]     Generating PromptContext`);
+          const profile = await repo.getProfile(userId);
+          if (!profile) {
+            console.warn(`[Pipeline]     ⚠ No profile found for user ${userId}`);
+          } else {
+            const holdings = await (await import('./portfolioService')).PortfolioService.getInstance().getPortfolioHoldings(userId);
+            const marketSnapshot = await this.marketService.getMarketSnapshot();
+            const promptContext = PromptContextBuilder.buildPromptContext(
+              profile,
+              holdings,
+              assets,
+              marketSnapshot,
+              analysisResults
+            );
+            console.log(`[Pipeline]     PromptContext generated with ${promptContext.lensCommentary.length} lens commentaries`);
+          }
           
         } catch (error) {
           console.error(`[Pipeline]   ✗ Failed for user ${userId}:`, error);
@@ -183,10 +203,30 @@ export class SchedulerService {
     try {
       await this.marketService.updateAssetPrices();
       
-      await this.analysisService.runAllAnalysis(userId);
+      const analysisResults = await this.analysisService.runAllAnalysis(userId);
       await this.recommendationService.generateRecommendations(userId);
       const brief = await this.briefService.generateMorningBrief(userId);
       await this.briefService.saveBrief(brief);
+      
+      const repo = (await import('@/lib/db/repo')).default;
+      const profile = await repo.getProfile(userId);
+      const assets = await repo.getAssets();
+      const holdings = await (await import('./portfolioService')).PortfolioService.getInstance().getPortfolioHoldings(userId);
+      const marketSnapshot = await this.marketService.getMarketSnapshot();
+      
+      if (!profile) {
+        console.warn(`[Pipeline] ⚠ No profile found for user ${userId}`);
+        return;
+      }
+      
+      const promptContext = PromptContextBuilder.buildPromptContext(
+        profile,
+        holdings,
+        assets,
+        marketSnapshot,
+        analysisResults
+      );
+      console.log(`[Pipeline] PromptContext generated with ${promptContext.lensCommentary.length} lens commentaries`);
       
       const duration = Date.now() - startTime;
       console.log(`[Pipeline] Pipeline for user ${userId} completed in ${duration}ms`);

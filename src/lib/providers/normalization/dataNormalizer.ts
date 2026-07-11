@@ -177,6 +177,58 @@ export class DataNormalizer {
   }
 
   /**
+   * Normalize company fundamentals to internal model
+   */
+  static normalizeCompanyFundamentals(providerFundamentals: any): CompanyFundamentals {
+    return {
+      ticker: providerFundamentals.ticker || '',
+      marketCap: providerFundamentals.marketCap || 0,
+      peRatio: providerFundamentals.peRatio || 0,
+      pbRatio: providerFundamentals.pbRatio || 0,
+      psRatio: providerFundamentals.psRatio || 0,
+      evEbitda: providerFundamentals.evEbitda || 0,
+      dividendYield: providerFundamentals.dividendYield || 0,
+      dividendPerShare: providerFundamentals.dividendPerShare || 0,
+      payoutRatio: providerFundamentals.payoutRatio || 0,
+      profitMargin: providerFundamentals.profitMargin || 0,
+      operatingMargin: providerFundamentals.operatingMargin || 0,
+      returnOnEquity: providerFundamentals.returnOnEquity || 0,
+      returnOnAssets: providerFundamentals.returnOnAssets || 0,
+      debtToEquity: providerFundamentals.debtToEquity || 0,
+      currentRatio: providerFundamentals.currentRatio || 0,
+      quickRatio: providerFundamentals.quickRatio || 0,
+      interestCoverage: providerFundamentals.interestCoverage || 0,
+      revenueGrowth: providerFundamentals.revenueGrowth || 0,
+      earningsGrowth: providerFundamentals.earningsGrowth || 0,
+      fiftyTwoWeekHigh: providerFundamentals.fiftyTwoWeekHigh || 0,
+      fiftyTwoWeekLow: providerFundamentals.fiftyTwoWeekLow || 0,
+      beta: providerFundamentals.beta || 1,
+      averageVolume: providerFundamentals.averageVolume || 0,
+      timestamp: providerFundamentals.timestamp || new Date(),
+    };
+  }
+
+  /**
+   * Normalize company profile to internal model
+   */
+  static normalizeCompanyProfile(providerProfile: any): CompanyProfile {
+    return {
+      ticker: providerProfile.ticker || '',
+      name: providerProfile.name || '',
+      sector: providerProfile.sector || 'Other',
+      industry: providerProfile.industry || '',
+      country: providerProfile.country || 'US',
+      currency: providerProfile.currency || 'USD',
+      description: providerProfile.description || '',
+      website: providerProfile.website || '',
+      employees: providerProfile.employees || 0,
+      founded: providerProfile.founded || '',
+      marketCap: providerProfile.marketCap || 0,
+      timestamp: providerProfile.timestamp || new Date(),
+    };
+  }
+
+  /**
    * Normalize news sentiment to internal format
    */
   static normalizeNewsSentiment(providerSentiment: any): NewsSentiment {

@@ -6,9 +6,8 @@ import { MockFundamentalsProvider } from './mock/mockFundamentalsProvider';
 import { MockEconomicCalendarProvider } from './mock/mockEconomicCalendarProvider';
 import { MockEarningsProvider } from './mock/mockEarningsProvider';
 
-import { AlphaVantageProvider } from './real/alphaVantageProvider';
+import { YahooFinanceProvider } from './real/yahooFinanceProvider';
 import { FinnhubProvider } from './real/finnhubProvider';
-import { FMPProvider } from './real/fmpProvider';
 import { FredProvider } from './real/fredProvider';
 
 type ProviderLookup = {
@@ -112,25 +111,19 @@ export class ProviderFactory implements IDataProviderResolver {
   }
 
   private async resolveMarketDataProvider(): Promise<MarketDataProvider> {
-    const configured = process.env.MARKET_DATA_PROVIDER?.toLowerCase() || 'mock';
+    const configured = process.env.MARKET_DATA_PROVIDER?.toLowerCase() || 'yahoo_finance';
 
     switch (configured) {
-      case 'alpha_vantage': {
-        const p = new AlphaVantageProvider();
+      case 'yahoo_finance': {
+        const p = new YahooFinanceProvider();
         if (await p.isAvailable()) return p;
-        console.warn('[ProviderFactory] ALPHA_VANTAGE_API_KEY not set, falling back to mock');
+        console.warn('[ProviderFactory] Yahoo Finance unavailable, falling back to mock');
         return new MockMarketDataProvider();
       }
       case 'finnhub': {
         const p = new FinnhubProvider();
         if (await p.isAvailable()) return p;
-        console.warn('[ProviderFactory] FINNHUB_API_KEY not set, falling back to mock');
-        return new MockMarketDataProvider();
-      }
-      case 'fmp': {
-        const p = new FMPProvider();
-        if (await p.isAvailable()) return p;
-        console.warn('[ProviderFactory] FMP_API_KEY not set, falling back to mock');
+        console.warn('[ProviderFactory] Finnhub unavailable, falling back to mock');
         return new MockMarketDataProvider();
       }
       default:
@@ -139,13 +132,13 @@ export class ProviderFactory implements IDataProviderResolver {
   }
 
   private async resolveNewsProvider(): Promise<NewsProvider> {
-    const configured = process.env.NEWS_PROVIDER?.toLowerCase() || 'mock';
+    const configured = process.env.NEWS_PROVIDER?.toLowerCase() || 'finnhub';
 
     switch (configured) {
       case 'finnhub': {
         const p = new FinnhubProvider();
         if (await p.isAvailable()) return p;
-        console.warn('[ProviderFactory] FINNHUB_API_KEY not set, falling back to mock');
+        console.warn('[ProviderFactory] Finnhub unavailable, falling back to mock');
         return new MockNewsProvider();
       }
       default:
@@ -154,13 +147,13 @@ export class ProviderFactory implements IDataProviderResolver {
   }
 
   private async resolveFundamentalsProvider(): Promise<FundamentalsProvider> {
-    const configured = process.env.FUNDAMENTALS_PROVIDER?.toLowerCase() || 'mock';
+    const configured = process.env.FUNDAMENTALS_PROVIDER?.toLowerCase() || 'yahoo_finance';
 
     switch (configured) {
-      case 'fmp': {
-        const p = new FMPProvider();
+      case 'yahoo_finance': {
+        const p = new YahooFinanceProvider();
         if (await p.isAvailable()) return p;
-        console.warn('[ProviderFactory] FMP_API_KEY not set, falling back to mock');
+        console.warn('[ProviderFactory] Yahoo Finance unavailable, falling back to mock');
         return new MockFundamentalsProvider();
       }
       default:
@@ -169,13 +162,13 @@ export class ProviderFactory implements IDataProviderResolver {
   }
 
   private async resolveEconomicCalendarProvider(): Promise<EconomicCalendarProvider> {
-    const configured = process.env.ECONOMIC_CALENDAR_PROVIDER?.toLowerCase() || 'mock';
+    const configured = process.env.ECONOMIC_CALENDAR_PROVIDER?.toLowerCase() || 'fred';
 
     switch (configured) {
       case 'fred': {
         const p = new FredProvider();
         if (await p.isAvailable()) return p;
-        console.warn('[ProviderFactory] FRED_API_KEY not set, falling back to mock');
+        console.warn('[ProviderFactory] FRED unavailable, falling back to mock');
         return new MockEconomicCalendarProvider();
       }
       default:
@@ -184,19 +177,13 @@ export class ProviderFactory implements IDataProviderResolver {
   }
 
   private async resolveEarningsProvider(): Promise<EarningsProvider> {
-    const configured = process.env.EARNINGS_PROVIDER?.toLowerCase() || 'mock';
+    const configured = process.env.EARNINGS_PROVIDER?.toLowerCase() || 'finnhub';
 
     switch (configured) {
       case 'finnhub': {
         const p = new FinnhubProvider();
         if (await p.isAvailable()) return p;
-        console.warn('[ProviderFactory] FINNHUB_API_KEY not set, falling back to mock');
-        return new MockEarningsProvider();
-      }
-      case 'fmp': {
-        const p = new FMPProvider();
-        if (await p.isAvailable()) return p;
-        console.warn('[ProviderFactory] FMP_API_KEY not set, falling back to mock');
+        console.warn('[ProviderFactory] Finnhub unavailable, falling back to mock');
         return new MockEarningsProvider();
       }
       default:

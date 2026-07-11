@@ -1,7 +1,7 @@
-import { MarketDataProvider, NewsProvider, FundamentalsProvider, EconomicCalendarProvider, EarningsProvider, IDataProviderResolver, IDataProviderService, NewsItem, NewsSentiment, CompanyFundamentals, CompanyProfile, FinancialStatements, KeyRatios } from './interfaces';
+import { IDataProviderResolver, IDataProviderService, NewsItem, NewsSentiment, CompanyFundamentals, CompanyProfile, FinancialStatements, KeyRatios } from './interfaces';
 import { StockSnapshot, MarketSnapshot, EconomicEvent, EarningsEvent } from '@/types/intelligence';
 import { CacheService } from './cache/cacheService';
-import { RetryService } from './retry/retryService';
+import { DataSyncTracker } from './sync/dataSyncStatus';
 
 export class DataProviderService implements IDataProviderService {
   private readonly resolver: IDataProviderResolver;
@@ -22,6 +22,29 @@ export class DataProviderService implements IDataProviderService {
 
   static reset(): void {
     DataProviderService.singleton = null;
+  }
+
+  private async trackProviderCall<T>(
+    providerName: string,
+    domain: string,
+    fn: () => Promise<T>,
+    fallback: T
+  ): Promise<T> {
+    const start = Date.now();
+    try {
+      const result = await fn();
+      const latency = Date.now() - start;
+      const count = Array.isArray(result) ? result.length : result ? 1 : 0;
+      if (count > 0) {
+        DataSyncTracker.getInstance().recordSuccess(providerName, domain, latency, count);
+      } else {
+        DataSyncTracker.getInstance().recordFailure(providerName, domain, 'No data returned', count);
+      }
+      return result;
+    } catch (error) {
+      DataSyncTracker.getInstance().recordFailure(providerName, domain, error instanceof Error ? error.message : 'Unknown error', 0);
+      return fallback;
+    }
   }
 
   async getStockSnapshot(ticker: string): Promise<StockSnapshot | null> {
