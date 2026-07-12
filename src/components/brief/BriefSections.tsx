@@ -68,6 +68,32 @@ export function ActionChecklist({ items }: { items: string[] }) {
   );
 }
 
+export function SectionHeader({
+  eyebrow,
+  title,
+  index,
+}: {
+  eyebrow: string;
+  title: string;
+  index?: number;
+}) {
+  return (
+    <div className="flex items-baseline gap-3 pt-2">
+      {index !== undefined && (
+        <span className="font-editorial text-[22px] leading-none text-white/20">{index}</span>
+      )}
+      <div>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-accent-blue/70">
+          {eyebrow}
+        </p>
+        <h2 className="mt-1 text-[19px] font-semibold tracking-[-0.02em] text-foreground">
+          {title}
+        </h2>
+      </div>
+    </div>
+  );
+}
+
 export function BriefBackNav({ href, label }: { href: string; label: string }) {
   return (
     <Link

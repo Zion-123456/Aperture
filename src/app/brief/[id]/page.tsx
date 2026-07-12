@@ -1,20 +1,32 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import AppShell from '@/components/AppShell';
 import PageTransition from '@/components/ui/PageTransition';
 import LoadingScreen from '@/components/ui/LoadingScreen';
 import PortfolioHealthScore from '@/components/brief/PortfolioHealthScore';
+import ChiefInvestmentOfficerHero from '@/components/brief/ChiefInvestmentOfficerHero';
+import MarketPulseCard, { MarketExplanation } from '@/components/brief/MarketPulseCard';
 import CommitteeVisualization from '@/components/brief/CommitteeVisualization';
 import ConfidenceBreakdown from '@/components/brief/ConfidenceBreakdown';
 import BullBearCase from '@/components/brief/BullBearCase';
 import PersonalizedImpact from '@/components/brief/PersonalizedImpact';
 import EvidenceReviewCard from '@/components/brief/EvidenceReviewCard';
-import { BriefBackNav } from '@/components/brief/BriefSections';
-import { getPrimaryAction } from '@/lib/ui/briefHelpers';
-import { DailyBrief, LensOutput, Recommendation, PortfolioHolding, Asset } from '@/types/database';
-import { EconomicEvent, CommitteeRecommendation, ConfidenceBreakdown as ConfidenceBreakdownType } from '@/types/intelligence';
+import InvestmentDisciplineCard from '@/components/brief/InvestmentDisciplineCard';
+import TodaysLessonCard from '@/components/brief/TodaysLessonCard';
+import { BriefBackNav, SectionHeader, ActionChecklist } from '@/components/brief/BriefSections';
+import { getPrimaryAction, PrimaryAction } from '@/lib/ui/briefHelpers';
+import {
+  deriveCommitteeVotes,
+  deriveResearchStats,
+  estimateResearchTimeSaved,
+  deriveDiscipline,
+  pickTodaysLesson,
+  estimateReadingTime,
+} from '@/lib/ui/cioDerive';
+import { DailyBrief, LensOutput, Recommendation, PortfolioHolding, Asset, UserProfile } from '@/types/database';
+import { EconomicEvent, ConfidenceBreakdown as ConfidenceBreakdownType } from '@/types/intelligence';
 
 interface BriefData {
   brief: DailyBrief | null;
@@ -23,21 +35,7 @@ interface BriefData {
   holdings: PortfolioHolding[];
   assets: Asset[];
   events: EconomicEvent[];
-  committeeRecommendations?: CommitteeRecommendation[];
-  confidenceBreakdown?: ConfidenceBreakdownType;
-  marketSummary?: any;
-  topOpportunity?: any;
-  biggestRisk?: any;
-  researchCompleted?: any;
-}
-
-interface BriefData {
-  brief: DailyBrief | null;
-  lenses: LensOutput[];
-  recommendations: Recommendation[];
-  holdings: PortfolioHolding[];
-  assets: Asset[];
-  events: EconomicEvent[];
+  profile: UserProfile | null;
 }
 
 export default function BriefDetailPage({ params }: { params: { id: string } }) {
@@ -59,6 +57,7 @@ export default function BriefDetailPage({ params }: { params: { id: string } }) 
               holdings: json.holdings || [],
               assets: json.assets || [],
               events: json.events || [],
+              profile: json.profile || null,
             });
             return;
           }
@@ -73,6 +72,7 @@ export default function BriefDetailPage({ params }: { params: { id: string } }) 
             holdings: [],
             assets: [],
             events: [],
+            profile: null,
           });
         }
       } catch (err) {
@@ -102,11 +102,14 @@ export default function BriefDetailPage({ params }: { params: { id: string } }) 
     );
   }
 
-  const { brief, recommendations, holdings, assets, events, committeeRecommendations, confidenceBreakdown, marketSummary, topOpportunity, biggestRisk, researchCompleted } = briefData;
-  const primaryAction = getPrimaryAction(brief, recommendations || []);
-  const committee = committeeRecommendations?.[0];
-  const committeeVotes = committee?.committeeVotes || [];
-  const breakdown = confidenceBreakdown || {
+  const { brief, lenses, recommendations, holdings, assets, events, profile } = briefData;
+  const primaryAction: PrimaryAction = getPrimaryAction(brief, recommendations);
+
+  const committee = useMemo(
+    () => deriveCommitteeVotes(brief, lenses, recommendations),
+    [brief, lenses, recommendations]
+  );
+  const breakdown = (briefData as any).confidenceBreakdown || {
     portfolio: 70,
     marketData: 75,
     macro: 65,
@@ -114,40 +117,106 @@ export default function BriefDetailPage({ params }: { params: { id: string } }) 
     earnings: 70,
   };
 
-  const portfolioValue = holdings.reduce((sum, h) => sum + (h.market_value || 0), 0);
-  const portfolioChange = assets.length > 0
-    ? assets.reduce((sum, a) => sum + (a.change || 0), 0) / assets.length
-    : 0;
+  const researchStats = useMemo(() => deriveResearchStats(brief, assets.length), [brief, assets.length]);
+  const timeSaved = useMemo(() => estimateResearchTimeSaved(researchStats), [researchStats]);
+  const readingTime = useMemo(
+    () =>
+      estimateReadingTime(
+        [brief.rationale, brief.market_summary, (brief.risk_flags || []).join(' ')].join(' ')
+      ),
+    [brief]
+  );
+  const discipline = useMemo(() => deriveDiscipline(assets, profile, primaryAction), [assets, profile, primaryAction]);
+  const lesson = useMemo(() => pickTodaysLesson(brief, primaryAction), [brief, primaryAction]);
 
-  const healthScore = Math.max(0, Math.min(100, Math.round(
-    (100 - Math.abs(portfolioChange) * 2) +
-    ((breakdown.portfolio || 70) * 0.3) +
-    ((breakdown.marketData || 75) * 0.2) +
-    ((breakdown.macro || 65) * 0.2) +
-    ((breakdown.valuation || 70) * 0.15) +
-    ((breakdown.earnings || 70) * 0.15)
-  )));
+  const recommendationSentence = useMemo(
+    () =>
+      brief.rationale && brief.rationale.trim()
+        ? brief.rationale.split('. ')[0].replace(/\.$/, '') + '.'
+        : brief.top_recommended_action,
+    [brief]
+  );
 
-  const riskLevel: 'LOW' | 'MEDIUM' | 'HIGH' = healthScore >= 80 ? 'LOW' : healthScore >= 60 ? 'MEDIUM' : 'HIGH';
+  const { portfolioValue, portfolioChange, healthScore, riskLevel, topSector, sectorPct, affectedHoldings } =
+    useMemo(() => {
+      const value = holdings.reduce((sum, h) => sum + (h.market_value || 0), 0);
+      const change =
+        assets.length > 0 ? assets.reduce((sum, a) => sum + (a.change || 0), 0) / assets.length : 0;
+      const score = Math.max(
+        0,
+        Math.min(
+          100,
+          Math.round(
+            (100 - Math.abs(change) * 2) +
+              ((breakdown.portfolio || 70) * 0.3) +
+              ((breakdown.marketData || 75) * 0.2) +
+              ((breakdown.macro || 65) * 0.2) +
+              ((breakdown.valuation || 70) * 0.15) +
+              ((breakdown.earnings || 70) * 0.15)
+          )
+        )
+      );
+      const level: 'LOW' | 'MEDIUM' | 'HIGH' = score >= 80 ? 'LOW' : score >= 60 ? 'MEDIUM' : 'HIGH';
+
+      const sectorCounts = assets.reduce<Record<string, number>>((acc, a) => {
+        if (a.sector) acc[a.sector] = (acc[a.sector] || 0) + 1;
+        return acc;
+      }, {});
+      const topSectorEntry = Object.entries(sectorCounts).sort((a, b) => b[1] - a[1])[0];
+      const tSector = topSectorEntry?.[0];
+      const sPct = topSectorEntry ? Math.round((topSectorEntry[1] / (assets.length || 1)) * 100) : 0;
+      const aff = (holdings.length ? holdings : assets)
+        .slice(0, 3)
+        .map((h) => ('ticker' in h ? h.ticker : (h as Asset).ticker))
+        .filter(Boolean);
+
+      return {
+        portfolioValue: value,
+        portfolioChange: change,
+        healthScore: score,
+        riskLevel: level,
+        topSector: tSector,
+        sectorPct: sPct,
+        affectedHoldings: aff,
+      };
+    }, [holdings, assets, breakdown]);
+
+  const explanations: MarketExplanation[] = useMemo(
+    () => buildExplanations(events, brief.risk_flags || [], affectedHoldings, topSector, sectorPct),
+    [events, brief, affectedHoldings, topSector, sectorPct]
+  );
+
+  const actionItems = useMemo(
+    () =>
+      recommendations.length > 0
+        ? recommendations.slice(0, 4).map(
+            (r) => `${r.action_type.toUpperCase()} ${r.asset_name} — ${(r.rationale || 'aligned with your plan').split('. ')[0]}`
+          )
+        : [`${primaryAction} and hold to your plan with disciplined position sizing.`],
+    [recommendations, primaryAction]
+  );
+
+  const analyzedAt = new Date(brief.created_at).toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
 
   return (
     <AppShell>
       <PageTransition>
-        <main className="space-y-6 px-4 pb-nav-offset pt-[calc(1.5rem+var(--safe-area-top))] sm:px-6">
+        <main className="space-y-7 px-4 pb-nav-offset pt-[calc(1.5rem+var(--safe-area-top))] sm:px-6">
           <BriefBackNav href="/dashboard" label="Back" />
 
-          <header className="space-y-2">
-            <p className="text-[12px] font-medium uppercase tracking-[0.18em] text-white/45">
-              Morning Brief
-            </p>
-          <h1 className="font-editorial text-editorial-title text-foreground">
-            {new Date(brief.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
-          </h1>
-          <p className="max-w-[36ch] text-sm leading-relaxed text-muted">
-            {(marketSummary as any)?.summary || brief.market_summary || 'Your personalized market outlook and portfolio guidance.'}
-          </p>
-          </header>
+          <ChiefInvestmentOfficerHero
+            action={primaryAction}
+            recommendation={recommendationSentence}
+            readingTime={readingTime}
+            confidence={brief.confidence_level || 0}
+            updatedAt={analyzedAt}
+          />
 
+          <SectionHeader index={1} eyebrow="What happened?" title="The market today" />
           <PortfolioHealthScore
             score={healthScore}
             label="Portfolio Health"
@@ -155,113 +224,48 @@ export default function BriefDetailPage({ params }: { params: { id: string } }) 
             totalValue={portfolioValue}
             riskLevel={riskLevel}
           />
+          <MarketPulseCard
+            summary={brief.market_summary || 'Your personalized market outlook and portfolio guidance.'}
+            explanations={explanations}
+          />
 
-          <section className="aperture-card p-6 space-y-4">
-            <div className="flex flex-col gap-4 min-[380px]:flex-row min-[380px]:items-start min-[380px]:justify-between">
-              <div className="min-w-0">
-                <p className="mb-2 text-[12px] font-medium uppercase tracking-[0.16em] text-white/45">
-                  Today&apos;s Recommendation
-                </p>
-                <p className={`text-[clamp(36px,10vw,44px)] font-semibold leading-none tracking-[-0.05em] ${
-                  primaryAction === 'BUY' ? 'text-accent-green' :
-                  primaryAction === 'AVOID' ? 'text-accent-red' :
-                  primaryAction === 'WAIT' ? 'text-accent-amber' :
-                  'text-accent-blue'
-                }`}>
-                  {primaryAction}
-                </p>
-                <p className="mt-2 text-[13px] leading-relaxed text-white/65 max-w-[42ch]">
-                  {(topOpportunity as any)?.reason || brief.top_recommended_action || ''}
-                </p>
-              </div>
-              <div className="shrink-0 text-left min-[380px]:text-right">
-                <p className="mb-2 text-[12px] font-medium uppercase tracking-[0.16em] text-white/45">Confidence</p>
-                <p className="text-[clamp(40px,11vw,48px)] font-bold leading-none tracking-[-0.04em] text-foreground">
-                  {(brief.confidence_level || 0)}<span className="text-[24px] text-white/40">%</span>
-                </p>
-              </div>
-            </div>
-          </section>
+          <SectionHeader index={2} eyebrow="Why does it matter to me?" title="Your portfolio, specifically" />
+          <PersonalizedImpact profile={profile as any} assets={assets} events={events} />
 
+          <SectionHeader index={3} eyebrow="What should I do?" title="Your move" />
           <BullBearCase
-            bullCase={(topOpportunity as any)?.reason || 'Strong fundamentals and positive momentum support upside potential.'}
-            bearCase={(biggestRisk as any)?.description || 'Macro headwinds and valuation concerns could pressure returns.'}
+            bullCase="Conviction in quality holdings is rewarded over time; the current setup favors patient, disciplined accumulation."
+            bearCase={
+              (brief.risk_flags && brief.risk_flags[0]) ||
+              'Macro and valuation headwinds could pressure near-term returns.'
+            }
             bullConfidence={Math.min(95, (brief.confidence_level || 70) + 10)}
             bearConfidence={Math.max(5, 100 - (brief.confidence_level || 70))}
           />
+          <ActionChecklist items={actionItems} />
 
-          {committeeVotes.length > 0 && (
-            <CommitteeVisualization votes={committeeVotes} consensusLevel={committee?.consensusLevel || 'moderate'} />
-          )}
-
-          <ConfidenceBreakdown breakdown={breakdown} />
-
-          <PersonalizedImpact profile={briefData as any} assets={assets} events={events} />
-
+          <SectionHeader index={4} eyebrow="Why should I trust this?" title="The committee & the evidence" />
+          <CommitteeVisualization
+            votes={committee.votes as any}
+            consensusLevel={committee.consensusLevel}
+            finalAction={committee.finalAction}
+            agreement={committee.agreement}
+          />
+          <ConfidenceBreakdown breakdown={breakdown as ConfidenceBreakdownType} />
           <EvidenceReviewCard
-            newsAnalyzed={(researchCompleted as any)?.newsArticlesAnalyzed || 120}
-            earningsReviewed={(researchCompleted as any)?.earningsReportsReviewed || 8}
-            macroEventsConsidered={(researchCompleted as any)?.macroEventsConsidered || 12}
-            portfolioChecked={(researchCompleted as any)?.portfolioChecked || true}
-            goalsReviewed={(researchCompleted as any)?.goalsReviewed || true}
-            analyzedAt={(researchCompleted as any)?.analyzedAt || new Date(brief.created_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}
+            financialFilings={researchStats.financialFilings}
+            analystReports={researchStats.analystReports}
+            newsArticles={researchStats.newsArticles}
+            macroEvents={researchStats.macroEvents}
+            portfolioChecked={researchStats.portfolioChecked}
+            goalsReviewed={researchStats.goalsReviewed}
+            analyzedAt={analyzedAt}
+            timeSavedHours={timeSaved}
           />
 
-          {brief.risk_flags?.length > 0 && (
-            <section className="aperture-card p-6 space-y-3">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/45">Key Risks</p>
-              <div className="space-y-2">
-                {brief.risk_flags.map((risk, i) => (
-                  <div key={i} className="flex items-start gap-3 rounded-inner border border-white/[0.04] bg-white/[0.015] p-3">
-                    <div className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-accent-amber" />
-                    <p className="text-[13px] leading-[1.65] text-white/70">{risk}</p>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {committee && committee.supportingEvidence?.length > 0 && (
-            <section className="aperture-card p-6 space-y-3">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/45">Evidence Considered</p>
-              <div className="flex flex-wrap gap-2">
-                {committee.supportingEvidence.map((evidence: string, i: number) => (
-                  <span key={i} className="rounded-pill border border-white/[0.06] bg-white/[0.03] px-3 py-1 text-xs text-white/60">
-                    {evidence}
-                  </span>
-                ))}
-              </div>
-              {committee.counterArguments?.length > 0 && (
-                <div className="mt-3 space-y-2">
-                  <p className="text-[12px] font-semibold text-white/45">Counterarguments</p>
-                  {committee.counterArguments.map((arg: string, i: number) => (
-                    <p key={i} className="text-[12px] leading-[1.6] text-white/50">{arg}</p>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
-
-              {committee && committee.supportingEvidence?.length > 0 && (
-                <section className="aperture-card p-6 space-y-3">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/45">Evidence Considered</p>
-                  <div className="flex flex-wrap gap-2">
-                    {committee.supportingEvidence.map((evidence: string, i: number) => (
-                      <span key={i} className="rounded-pill border border-white/[0.06] bg-white/[0.03] px-3 py-1 text-xs text-white/60">
-                        {evidence}
-                      </span>
-                    ))}
-                  </div>
-                  {committee.counterArguments?.length > 0 && (
-                    <div className="mt-3 space-y-2">
-                      <p className="text-[12px] font-semibold text-white/45">Counterarguments</p>
-                      {committee.counterArguments.map((arg: string, i: number) => (
-                        <p key={i} className="text-[12px] leading-[1.6] text-white/50">{arg}</p>
-                      ))}
-                    </div>
-                  )}
-                </section>
-              )}
+          <SectionHeader index={5} eyebrow="What can I learn?" title="Build the habit" />
+          <TodaysLessonCard lesson={lesson} />
+          <InvestmentDisciplineCard stats={discipline} />
 
           <p className="pb-4 text-xs leading-relaxed text-muted-foreground">
             For your information only. This brief was generated by AI to help you think, not to advise you.
@@ -271,4 +275,43 @@ export default function BriefDetailPage({ params }: { params: { id: string } }) 
       </PageTransition>
     </AppShell>
   );
+}
+
+function buildExplanations(
+  events: EconomicEvent[],
+  riskFlags: string[],
+  holdings: string[],
+  topSector?: string,
+  sectorPct = 0
+): MarketExplanation[] {
+  const list: MarketExplanation[] = [];
+
+  events.slice(0, 3).forEach((e) => {
+    list.push({
+      title: e.title,
+      whyItMatters: e.description,
+      whyToPortfolio: topSector
+        ? `Affects roughly ${sectorPct}% of your book through the ${topSector} sleeve.`
+        : 'Broad macro read with limited direct portfolio linkage.',
+      holdingsAffected: holdings,
+      whatToDo:
+        e.impact === 'high'
+          ? 'Review exposure and size new positions carefully.'
+          : 'Monitor for now; no action required yet.',
+    });
+  });
+
+  riskFlags.slice(0, 2).forEach((r) => {
+    list.push({
+      title: r.length > 52 ? `${r.slice(0, 52)}…` : r,
+      whyItMatters: r,
+      whyToPortfolio: topSector
+        ? `Concentrated in your ${topSector} exposure (${sectorPct}%).`
+        : 'Keep an eye on your overall risk balance.',
+      holdingsAffected: holdings,
+      whatToDo: 'Hold position sizing disciplined and revisit on any weakness.',
+    });
+  });
+
+  return list.slice(0, 4);
 }

@@ -1,31 +1,34 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { Newspaper, FileText, BarChart3, Globe } from 'lucide-react';
+import { Check, Clock, Sparkles } from 'lucide-react';
 
 interface EvidenceReviewCardProps {
-  newsAnalyzed: number;
-  earningsReviewed: number;
-  macroEventsConsidered: number;
+  financialFilings: number;
+  analystReports: number;
+  newsArticles: number;
+  macroEvents: number;
   portfolioChecked: boolean;
   goalsReviewed: boolean;
   analyzedAt: string;
+  timeSavedHours: number;
 }
 
 export default function EvidenceReviewCard({
-  newsAnalyzed,
-  earningsReviewed,
-  macroEventsConsidered,
+  financialFilings,
+  analystReports,
+  newsArticles,
+  macroEvents,
   portfolioChecked,
   goalsReviewed,
   analyzedAt,
+  timeSavedHours,
 }: EvidenceReviewCardProps) {
-  const evidenceItems = [
-    { icon: <Newspaper size={14} />, label: 'News articles analyzed', value: newsAnalyzed, color: 'text-accent-blue' },
-    { icon: <FileText size={14} />, label: 'Earnings reports reviewed', value: earningsReviewed, color: 'text-accent-green' },
-    { icon: <BarChart3 size={14} />, label: 'Macro events considered', value: macroEventsConsidered, color: 'text-accent-amber' },
-    { icon: <Globe size={14} />, label: 'Portfolio checked', value: portfolioChecked ? 'Yes' : 'No', color: portfolioChecked ? 'text-accent-green' : 'text-muted' },
-    { icon: <Globe size={14} />, label: 'Goals reviewed', value: goalsReviewed ? 'Yes' : 'No', color: goalsReviewed ? 'text-accent-green' : 'text-muted' },
+  const items = [
+    { label: 'financial filings reviewed', value: financialFilings },
+    { label: 'analyst reports analyzed', value: analystReports },
+    { label: 'news articles processed', value: newsArticles },
+    { label: 'macro events evaluated', value: macroEvents },
   ];
 
   return (
@@ -33,36 +36,59 @@ export default function EvidenceReviewCard({
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5 }}
-      className="aperture-card p-5 space-y-4"
+      className="aperture-card p-6 space-y-5"
     >
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/45">
-            Evidence Reviewed
-          </p>
-          <p className="mt-1 text-[13px] text-white/55">
-            Analysis completed at {analyzedAt}
-          </p>
-        </div>
+      <div className="flex items-center gap-2.5">
+        <Sparkles size={16} className="text-accent-blue" />
+        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/45">
+          Research Completed
+        </p>
       </div>
 
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-        {evidenceItems.map((item, index) => (
+      <div className="space-y-2.5">
+        {items.map((item, index) => (
           <motion.div
             key={item.label}
-            initial={{ opacity: 0, scale: 0.96 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ delay: index * 0.05, duration: 0.35 }}
-            className="rounded-inner border border-white/[0.04] bg-white/[0.015] p-3 text-center space-y-1"
+            initial={{ opacity: 0, x: -8 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: index * 0.06, duration: 0.35 }}
+            className="flex items-center gap-3"
           >
-            <div className={`mx-auto w-fit rounded-pill border border-white/[0.06] bg-white/[0.03] p-1.5 ${item.color}`}>
-              {item.icon}
-            </div>
-            <p className="text-[18px] font-semibold tracking-[-0.02em] text-foreground">{typeof item.value === 'number' ? item.value.toLocaleString() : item.value}</p>
-            <p className="text-[10px] leading-tight text-white/45">{item.label}</p>
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-pill bg-accent-green/12 text-accent-green">
+              <Check size={13} strokeWidth={2.5} />
+            </span>
+            <p className="text-[13px] leading-tight text-white/75">
+              <span className="font-semibold text-foreground">{item.value.toLocaleString()}</span>{' '}
+              {item.label}
+            </p>
           </motion.div>
         ))}
+        {portfolioChecked && (
+          <motion.div
+            initial={{ opacity: 0, x: -8 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.24, duration: 0.35 }}
+            className="flex items-center gap-3"
+          >
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-pill bg-accent-green/12 text-accent-green">
+              <Check size={13} strokeWidth={2.5} />
+            </span>
+            <p className="text-[13px] leading-tight text-white/75">
+              <span className="font-semibold text-foreground">Your portfolio &amp; goals</span> reviewed
+            </p>
+          </motion.div>
+        )}
       </div>
+
+      <div className="flex items-center gap-3 rounded-inner border border-accent-blue/15 bg-accent-blue/[0.06] p-4">
+        <Clock size={18} className="shrink-0 text-accent-blue" />
+        <p className="text-[13px] leading-snug text-white/80">
+          Estimated research time saved:{' '}
+          <span className="font-semibold text-foreground">{timeSavedHours} hours</span> this morning.
+        </p>
+      </div>
+
+      <p className="text-[11px] text-white/35">Analysis completed at {analyzedAt}</p>
     </motion.div>
   );
 }
