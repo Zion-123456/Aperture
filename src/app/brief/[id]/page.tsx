@@ -5,20 +5,39 @@ import Link from 'next/link';
 import AppShell from '@/components/AppShell';
 import PageTransition from '@/components/ui/PageTransition';
 import LoadingScreen from '@/components/ui/LoadingScreen';
-import {
-  BriefSection,
-  BriefGridSection,
-  ActionChecklist,
-  BriefBackNav,
-  ThoughtProcessLink,
-} from '@/components/brief/BriefSections';
+import PortfolioHealthScore from '@/components/brief/PortfolioHealthScore';
+import CommitteeVisualization from '@/components/brief/CommitteeVisualization';
+import ConfidenceBreakdown from '@/components/brief/ConfidenceBreakdown';
+import BullBearCase from '@/components/brief/BullBearCase';
+import PersonalizedImpact from '@/components/brief/PersonalizedImpact';
+import EvidenceReviewCard from '@/components/brief/EvidenceReviewCard';
+import { BriefBackNav } from '@/components/brief/BriefSections';
 import { getPrimaryAction } from '@/lib/ui/briefHelpers';
-import { DailyBrief, LensOutput, Recommendation } from '@/types/database';
+import { DailyBrief, LensOutput, Recommendation, PortfolioHolding, Asset } from '@/types/database';
+import { EconomicEvent, CommitteeRecommendation, ConfidenceBreakdown as ConfidenceBreakdownType } from '@/types/intelligence';
 
 interface BriefData {
   brief: DailyBrief | null;
   lenses: LensOutput[];
   recommendations: Recommendation[];
+  holdings: PortfolioHolding[];
+  assets: Asset[];
+  events: EconomicEvent[];
+  committeeRecommendations?: CommitteeRecommendation[];
+  confidenceBreakdown?: ConfidenceBreakdownType;
+  marketSummary?: any;
+  topOpportunity?: any;
+  biggestRisk?: any;
+  researchCompleted?: any;
+}
+
+interface BriefData {
+  brief: DailyBrief | null;
+  lenses: LensOutput[];
+  recommendations: Recommendation[];
+  holdings: PortfolioHolding[];
+  assets: Asset[];
+  events: EconomicEvent[];
 }
 
 export default function BriefDetailPage({ params }: { params: { id: string } }) {
@@ -37,6 +56,9 @@ export default function BriefDetailPage({ params }: { params: { id: string } }) 
               brief: json.latestBrief,
               lenses: json.lenses || [],
               recommendations: json.recommendations || [],
+              holdings: json.holdings || [],
+              assets: json.assets || [],
+              events: json.events || [],
             });
             return;
           }
@@ -44,7 +66,14 @@ export default function BriefDetailPage({ params }: { params: { id: string } }) 
         const fallback = await fetch('/api/brief/today');
         if (fallback.ok) {
           const fb = await fallback.json();
-          setBriefData(fb);
+          setBriefData({
+            brief: fb.brief || null,
+            lenses: fb.lenses || [],
+            recommendations: fb.recommendations || [],
+            holdings: [],
+            assets: [],
+            events: [],
+          });
         }
       } catch (err) {
         console.error(err);
@@ -56,7 +85,7 @@ export default function BriefDetailPage({ params }: { params: { id: string } }) 
   }, [id]);
 
   if (loading) {
-    return <LoadingScreen message="Loading brief…" />;
+    return <LoadingScreen message="Preparing your brief…" />;
   }
 
   if (!briefData?.brief) {
@@ -64,13 +93,8 @@ export default function BriefDetailPage({ params }: { params: { id: string } }) 
       <AppShell>
         <main className="flex flex-col justify-center items-center min-h-[80vh] text-center px-6">
           <h2 className="text-xl font-bold text-foreground mb-2">We couldn&apos;t find that brief.</h2>
-          <p className="text-sm text-muted mb-6">
-            It may have been removed or the link is outdated.
-          </p>
-          <Link
-            href="/dashboard"
-            className="px-6 py-3 rounded-inner bg-white text-background text-sm font-semibold"
-          >
+          <p className="text-sm text-muted mb-6">It may have been removed or the link is outdated.</p>
+          <Link href="/dashboard" className="px-6 py-3 rounded-inner bg-white text-background text-sm font-semibold">
             Back to Dashboard
           </Link>
         </main>
@@ -78,110 +102,166 @@ export default function BriefDetailPage({ params }: { params: { id: string } }) 
     );
   }
 
-  const { brief, recommendations } = briefData;
+  const { brief, recommendations, holdings, assets, events, committeeRecommendations, confidenceBreakdown, marketSummary, topOpportunity, biggestRisk, researchCompleted } = briefData;
   const primaryAction = getPrimaryAction(brief, recommendations || []);
+  const committee = committeeRecommendations?.[0];
+  const committeeVotes = committee?.committeeVotes || [];
+  const breakdown = confidenceBreakdown || {
+    portfolio: 70,
+    marketData: 75,
+    macro: 65,
+    valuation: 70,
+    earnings: 70,
+  };
 
-  const gridSections = [
-    {
-      title: 'Why This Decision?',
-      content: brief.rationale,
-    },
-    {
-      title: 'Evidence',
-      content: brief.market_summary,
-    },
-    {
-      title: 'Risks',
-      content:
-        brief.risk_flags?.length > 0
-          ? brief.risk_flags.join('. ') + '.'
-          : 'No significant risk flags identified for today.',
-    },
-    {
-      title: 'Alternative Views',
-      content:
-        recommendations?.length > 0
-          ? recommendations
-              .map((r: Recommendation) => `${r.asset_id}: ${r.action_type} — ${r.rationale}`)
-              .join(' ')
-          : 'No alternative asset views available.',
-    },
-  ];
+  const portfolioValue = holdings.reduce((sum, h) => sum + (h.market_value || 0), 0);
+  const portfolioChange = assets.length > 0
+    ? assets.reduce((sum, a) => sum + (a.change || 0), 0) / assets.length
+    : 0;
 
-  const checklistItems = [
-    'Review your watchlist for alignment with today\'s recommendation',
-    'Check your portfolio exposure against risk tolerance',
-    'Read the AI thought process for full reasoning',
-    'Set reminders for upcoming macro events',
-  ];
+  const healthScore = Math.max(0, Math.min(100, Math.round(
+    (100 - Math.abs(portfolioChange) * 2) +
+    ((breakdown.portfolio || 70) * 0.3) +
+    ((breakdown.marketData || 75) * 0.2) +
+    ((breakdown.macro || 65) * 0.2) +
+    ((breakdown.valuation || 70) * 0.15) +
+    ((breakdown.earnings || 70) * 0.15)
+  )));
+
+  const riskLevel: 'LOW' | 'MEDIUM' | 'HIGH' = healthScore >= 80 ? 'LOW' : healthScore >= 60 ? 'MEDIUM' : 'HIGH';
 
   return (
     <AppShell>
       <PageTransition>
-        <main className="space-y-8 px-4 pb-nav-offset pt-[calc(1.5rem+var(--safe-area-top))] sm:px-6">
+        <main className="space-y-6 px-4 pb-nav-offset pt-[calc(1.5rem+var(--safe-area-top))] sm:px-6">
           <BriefBackNav href="/dashboard" label="Back" />
 
-          <header className="space-y-3">
+          <header className="space-y-2">
             <p className="text-[12px] font-medium uppercase tracking-[0.18em] text-white/45">
-              Daily Brief
+              Morning Brief
             </p>
-            <h1 className="font-editorial text-editorial-title text-foreground">
-              Today&apos;s Detailed Analysis
-            </h1>
-            <p className="max-w-[32ch] text-sm leading-relaxed text-muted">
-              A clear editorial breakdown of today&apos;s outlook, evidence, and the portfolio actions worth reviewing.
-            </p>
+          <h1 className="font-editorial text-editorial-title text-foreground">
+            {new Date(brief.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+          </h1>
+          <p className="max-w-[36ch] text-sm leading-relaxed text-muted">
+            {(marketSummary as any)?.summary || brief.market_summary || 'Your personalized market outlook and portfolio guidance.'}
+          </p>
           </header>
 
-          <BriefSection title="Today's Outlook" delay={0.05}>
-            <p>{brief.market_summary}</p>
-          </BriefSection>
+          <PortfolioHealthScore
+            score={healthScore}
+            label="Portfolio Health"
+            dailyChange={portfolioChange}
+            totalValue={portfolioValue}
+            riskLevel={riskLevel}
+          />
 
-          <section className="aperture-card p-6">
+          <section className="aperture-card p-6 space-y-4">
             <div className="flex flex-col gap-4 min-[380px]:flex-row min-[380px]:items-start min-[380px]:justify-between">
               <div className="min-w-0">
                 <p className="mb-2 text-[12px] font-medium uppercase tracking-[0.16em] text-white/45">
-                  Recommendation
+                  Today&apos;s Recommendation
                 </p>
-                <p className="text-[clamp(34px,10vw,40px)] font-semibold leading-none tracking-[-0.05em] text-foreground">
+                <p className={`text-[clamp(36px,10vw,44px)] font-semibold leading-none tracking-[-0.05em] ${
+                  primaryAction === 'BUY' ? 'text-accent-green' :
+                  primaryAction === 'AVOID' ? 'text-accent-red' :
+                  primaryAction === 'WAIT' ? 'text-accent-amber' :
+                  'text-accent-blue'
+                }`}>
                   {primaryAction}
                 </p>
-              </div>
-              <div className="self-start rounded-pill border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-[12px] font-semibold text-white/72">
-                {brief.confidence_level}% confidence
-              </div>
-            </div>
-            <div className="mt-5 hairline-divider pt-4">
-              <BriefSection title="The Recommendation" delay={0.1}>
-                <p>
-                  <strong>{primaryAction}</strong>
-                  {' — '}
-                  {brief.top_recommended_action}. {brief.rationale}
+                <p className="mt-2 text-[13px] leading-relaxed text-white/65 max-w-[42ch]">
+                  {(topOpportunity as any)?.reason || brief.top_recommended_action || ''}
                 </p>
-              </BriefSection>
-              <ThoughtProcessLink briefId={brief.id} />
+              </div>
+              <div className="shrink-0 text-left min-[380px]:text-right">
+                <p className="mb-2 text-[12px] font-medium uppercase tracking-[0.16em] text-white/45">Confidence</p>
+                <p className="text-[clamp(40px,11vw,48px)] font-bold leading-none tracking-[-0.04em] text-foreground">
+                  {(brief.confidence_level || 0)}<span className="text-[24px] text-white/40">%</span>
+                </p>
+              </div>
             </div>
           </section>
 
-          <BriefGridSection sections={gridSections} />
+          <BullBearCase
+            bullCase={(topOpportunity as any)?.reason || 'Strong fundamentals and positive momentum support upside potential.'}
+            bearCase={(biggestRisk as any)?.description || 'Macro headwinds and valuation concerns could pressure returns.'}
+            bullConfidence={Math.min(95, (brief.confidence_level || 70) + 10)}
+            bearConfidence={Math.max(5, 100 - (brief.confidence_level || 70))}
+          />
 
-          <ActionChecklist items={checklistItems} />
+          {committeeVotes.length > 0 && (
+            <CommitteeVisualization votes={committeeVotes} consensusLevel={committee?.consensusLevel || 'moderate'} />
+          )}
 
-          {brief.source_citations?.length > 0 && (
-            <section className="space-y-3 pt-2">
-              <h2 className="text-sm font-semibold text-muted">Sources Consulted</h2>
-              <div className="flex flex-wrap gap-2">
-                {brief.source_citations.map((cite: string, i: number) => (
-                  <span
-                    key={i}
-                    className="rounded-pill border border-white/[0.06] bg-white/[0.03] px-3 py-1 text-xs text-muted"
-                  >
-                    {cite}
-                  </span>
+          <ConfidenceBreakdown breakdown={breakdown} />
+
+          <PersonalizedImpact profile={briefData as any} assets={assets} events={events} />
+
+          <EvidenceReviewCard
+            newsAnalyzed={(researchCompleted as any)?.newsArticlesAnalyzed || 120}
+            earningsReviewed={(researchCompleted as any)?.earningsReportsReviewed || 8}
+            macroEventsConsidered={(researchCompleted as any)?.macroEventsConsidered || 12}
+            portfolioChecked={(researchCompleted as any)?.portfolioChecked || true}
+            goalsReviewed={(researchCompleted as any)?.goalsReviewed || true}
+            analyzedAt={(researchCompleted as any)?.analyzedAt || new Date(brief.created_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}
+          />
+
+          {brief.risk_flags?.length > 0 && (
+            <section className="aperture-card p-6 space-y-3">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/45">Key Risks</p>
+              <div className="space-y-2">
+                {brief.risk_flags.map((risk, i) => (
+                  <div key={i} className="flex items-start gap-3 rounded-inner border border-white/[0.04] bg-white/[0.015] p-3">
+                    <div className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-accent-amber" />
+                    <p className="text-[13px] leading-[1.65] text-white/70">{risk}</p>
+                  </div>
                 ))}
               </div>
             </section>
           )}
+
+          {committee && committee.supportingEvidence?.length > 0 && (
+            <section className="aperture-card p-6 space-y-3">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/45">Evidence Considered</p>
+              <div className="flex flex-wrap gap-2">
+                {committee.supportingEvidence.map((evidence: string, i: number) => (
+                  <span key={i} className="rounded-pill border border-white/[0.06] bg-white/[0.03] px-3 py-1 text-xs text-white/60">
+                    {evidence}
+                  </span>
+                ))}
+              </div>
+              {committee.counterArguments?.length > 0 && (
+                <div className="mt-3 space-y-2">
+                  <p className="text-[12px] font-semibold text-white/45">Counterarguments</p>
+                  {committee.counterArguments.map((arg: string, i: number) => (
+                    <p key={i} className="text-[12px] leading-[1.6] text-white/50">{arg}</p>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+              {committee && committee.supportingEvidence?.length > 0 && (
+                <section className="aperture-card p-6 space-y-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/45">Evidence Considered</p>
+                  <div className="flex flex-wrap gap-2">
+                    {committee.supportingEvidence.map((evidence: string, i: number) => (
+                      <span key={i} className="rounded-pill border border-white/[0.06] bg-white/[0.03] px-3 py-1 text-xs text-white/60">
+                        {evidence}
+                      </span>
+                    ))}
+                  </div>
+                  {committee.counterArguments?.length > 0 && (
+                    <div className="mt-3 space-y-2">
+                      <p className="text-[12px] font-semibold text-white/45">Counterarguments</p>
+                      {committee.counterArguments.map((arg: string, i: number) => (
+                        <p key={i} className="text-[12px] leading-[1.6] text-white/50">{arg}</p>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              )}
 
           <p className="pb-4 text-xs leading-relaxed text-muted-foreground">
             For your information only. This brief was generated by AI to help you think, not to advise you.

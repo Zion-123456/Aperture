@@ -10,7 +10,7 @@ const navItems = [
   { name: 'Dashboard', path: '/dashboard', icon: LayoutGrid },
   { name: 'Portfolio', path: '/portfolio', icon: PieChart },
   { name: 'Brief', path: '/brief/today', icon: FileText },
-  { name: 'Watchlist', path: '/watchlist', icon: Eye },
+  { name: 'History', path: '/brief/history', icon: FileText },
   { name: 'Settings', path: '/settings', icon: Settings },
 ];
 

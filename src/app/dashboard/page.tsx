@@ -15,7 +15,7 @@ import {
   getResearchStats,
   getWeekAheadEvents,
 } from '@/lib/ui/briefHelpers';
-import { ThumbsUp, ThumbsDown, CheckCircle } from 'lucide-react';
+import { ThumbsUp, ThumbsDown, CheckCircle, ArrowRight } from 'lucide-react';
 import Card from '@/components/ui/Card';
 import {
   Asset,
@@ -156,6 +156,14 @@ export default function DashboardPage() {
           />
 
           <WeekAheadSection events={weekEvents} />
+
+          <Link
+            href="/brief/history"
+            className="touch-target inline-flex min-h-[44px] items-center gap-2 rounded-pill border border-white/[0.08] bg-white/[0.03] px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-white/[0.06]"
+          >
+            View Recommendation History
+            <ArrowRight size={15} />
+          </Link>
 
           {/* Feedback — preserved functionality, restyled */}
           <Card className="p-5">
