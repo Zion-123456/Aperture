@@ -52,6 +52,20 @@
       "description": "View your stock watchlist",
       "url": "/watchlist",
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Recommendation History",
+      "short_name": "History",
+      "description": "Review past recommendations with the Trust Engine",
+      "url": "/brief/history",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Decision Replays",
+      "short_name": "Replays",
+      "description": "Explore annotated decision replay case studies",
+      "url": "/brief/replay/1",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
     }
   ]
 }
