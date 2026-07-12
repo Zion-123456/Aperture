@@ -3,9 +3,10 @@ import { DailyBrief, Recommendation } from '@/types/database';
 export type PrimaryAction = 'WAIT' | 'BUY' | 'HOLD' | 'WATCH' | 'AVOID';
 
 export function getPrimaryAction(
-  brief: DailyBrief,
+  brief: DailyBrief | null,
   recommendations: Recommendation[]
 ): PrimaryAction {
+  if (!brief || !brief.top_recommended_action) return 'WAIT';
   const text = brief.top_recommended_action.toLowerCase();
 
   if (/\bwait\b|\bcaution\b|\bpatience\b/.test(text)) return 'WAIT';

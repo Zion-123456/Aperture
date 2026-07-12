@@ -26,7 +26,7 @@ import {
   estimateReadingTime,
 } from '@/lib/ui/cioDerive';
 import { DailyBrief, LensOutput, Recommendation, PortfolioHolding, Asset, UserProfile } from '@/types/database';
-import { EconomicEvent, ConfidenceBreakdown as ConfidenceBreakdownType } from '@/types/intelligence';
+import { EconomicEvent, ConfidenceBreakdown as ConfidenceBreakdownType, ActionType } from '@/types/intelligence';
 
 interface BriefData {
   brief: DailyBrief | null;
@@ -36,6 +36,7 @@ interface BriefData {
   assets: Asset[];
   events: EconomicEvent[];
   profile: UserProfile | null;
+  confidenceBreakdown?: ConfidenceBreakdownType;
 }
 
 export default function BriefDetailPage({ params }: { params: { id: string } }) {
@@ -84,32 +85,21 @@ export default function BriefDetailPage({ params }: { params: { id: string } }) 
     loadBriefDetail();
   }, [id]);
 
-  if (loading) {
-    return <LoadingScreen message="Preparing your brief…" />;
-  }
-
-  if (!briefData?.brief) {
-    return (
-      <AppShell>
-        <main className="flex flex-col justify-center items-center min-h-[80vh] text-center px-6">
-          <h2 className="text-xl font-bold text-foreground mb-2">We couldn&apos;t find that brief.</h2>
-          <p className="text-sm text-muted mb-6">It may have been removed or the link is outdated.</p>
-          <Link href="/dashboard" className="px-6 py-3 rounded-inner bg-white text-background text-sm font-semibold">
-            Back to Dashboard
-          </Link>
-        </main>
-      </AppShell>
-    );
-  }
-
-  const { brief, lenses, recommendations, holdings, assets, events, profile } = briefData;
-  const primaryAction: PrimaryAction = getPrimaryAction(brief, recommendations);
+  const safe = briefData;
+  const brief = safe?.brief ?? null;
+  const lenses = safe?.lenses ?? [];
+  const recommendations = safe?.recommendations ?? [];
+  const holdings = safe?.holdings ?? [];
+  const assets = safe?.assets ?? [];
+  const events = safe?.events ?? [];
+  const profile = safe?.profile ?? null;
+  const primaryAction: PrimaryAction = brief ? getPrimaryAction(brief, recommendations) : 'WAIT';
 
   const committee = useMemo(
-    () => deriveCommitteeVotes(brief, lenses, recommendations),
+    () => brief ? deriveCommitteeVotes(brief, lenses, recommendations) : { votes: [], consensusLevel: 'moderate', finalAction: 'WAIT' as ActionType, agreement: 0 },
     [brief, lenses, recommendations]
   );
-  const breakdown = (briefData as any).confidenceBreakdown || {
+  const breakdown = briefData?.confidenceBreakdown || {
     portfolio: 70,
     marketData: 75,
     macro: 65,
@@ -117,23 +107,29 @@ export default function BriefDetailPage({ params }: { params: { id: string } }) 
     earnings: 70,
   };
 
-  const researchStats = useMemo(() => deriveResearchStats(brief, assets.length), [brief, assets.length]);
+  const researchStats = useMemo(
+    () =>
+      brief
+        ? deriveResearchStats(brief, assets.length)
+        : { financialFilings: 60, analystReports: 8, newsArticles: 80, macroEvents: 6, portfolioChecked: true, goalsReviewed: true },
+    [brief, assets.length]
+  );
   const timeSaved = useMemo(() => estimateResearchTimeSaved(researchStats), [researchStats]);
   const readingTime = useMemo(
-    () =>
-      estimateReadingTime(
-        [brief.rationale, brief.market_summary, (brief.risk_flags || []).join(' ')].join(' ')
-      ),
+    () => (brief ? estimateReadingTime([brief.rationale, brief.market_summary, (brief.risk_flags || []).join(' ')].join(' ')) : 3),
     [brief]
   );
   const discipline = useMemo(() => deriveDiscipline(assets, profile, primaryAction), [assets, profile, primaryAction]);
-  const lesson = useMemo(() => pickTodaysLesson(brief, primaryAction), [brief, primaryAction]);
+  const lesson = useMemo(
+    () => (brief ? pickTodaysLesson(brief, primaryAction) : 'Discipline beats conviction over time.'),
+    [brief, primaryAction]
+  );
 
   const recommendationSentence = useMemo(
     () =>
-      brief.rationale && brief.rationale.trim()
+      brief && brief.rationale && brief.rationale.trim()
         ? brief.rationale.split('. ')[0].replace(/\.$/, '') + '.'
-        : brief.top_recommended_action,
+        : brief?.top_recommended_action || '',
     [brief]
   );
 
@@ -182,7 +178,7 @@ export default function BriefDetailPage({ params }: { params: { id: string } }) 
     }, [holdings, assets, breakdown]);
 
   const explanations: MarketExplanation[] = useMemo(
-    () => buildExplanations(events, brief.risk_flags || [], affectedHoldings, topSector, sectorPct),
+    () => (brief ? buildExplanations(events, brief.risk_flags || [], affectedHoldings, topSector, sectorPct) : []),
     [events, brief, affectedHoldings, topSector, sectorPct]
   );
 
@@ -196,11 +192,31 @@ export default function BriefDetailPage({ params }: { params: { id: string } }) 
     [recommendations, primaryAction]
   );
 
-  const analyzedAt = new Date(brief.created_at).toLocaleTimeString('en-US', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
+  const analyzedAt = brief
+    ? new Date(brief.created_at).toLocaleTimeString('en-US', {
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+      })
+    : '';
+
+  if (loading) {
+    return <LoadingScreen message="Preparing your brief…" />;
+  }
+
+  if (!brief) {
+    return (
+      <AppShell>
+        <main className="flex flex-col justify-center items-center min-h-[80vh] text-center px-6">
+          <h2 className="text-xl font-bold text-foreground mb-2">We couldn&apos;t find that brief.</h2>
+          <p className="text-sm text-muted mb-6">It may have been removed or the link is outdated.</p>
+          <Link href="/dashboard" className="px-6 py-3 rounded-inner bg-white text-background text-sm font-semibold">
+            Back to Dashboard
+          </Link>
+        </main>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell>
